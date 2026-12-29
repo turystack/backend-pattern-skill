@@ -514,6 +514,7 @@ apps/
 │   ├── vitest.config.ts          every config at the package root
 │   ├── vitest.setup.ts
 │   ├── vitest.e2e.config.ts      the E2E suite on the local target
+│   ├── vitest.e2e.smoke.config.ts …its smoke(…) cases on the local target
 │   ├── vitest.smoke.config.ts    …its smoke(…) cases on a stage
 │   ├── vitest.e2e.full.config.ts …every case on a stage
 │   ├── vitest.e2e.local.ts       the local target's setup: the e2e database, the app started
