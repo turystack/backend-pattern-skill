@@ -435,7 +435,10 @@ configuration, and the orchestration; `platform/`, a library the API configures;
 `fields/`, `routes/`, `document/`, `mocks/`. A test sits beside its file; one
 that proves a rule across several contracts has no file of its own and goes to
 `contract/tests/<domain>/`. An optional folder exists only when it has a
-file. **[PRJ-23]**
+file. `i18n/` holds `index.ts` alone: the locales a person can have and the
+base, with no text. The API resolves the locale and queues the notice; the
+words of an e-mail or a push live once, in `apps/workers/src/i18n/`, one folder
+per locale the product ships, since the worker is who translates and sends. **[PRJ-23]**
 
 **PRJ-24 — `.env.example` is in the repository.**
 
@@ -471,7 +474,7 @@ silence, so it carries `!.env.example` on the next line. **[PRJ-24]**
 | PRJ-20 | A variable and a parameter are camelCase; a snake_case key — object key, type member, contract, column, event — is read where it lives (`order.store_id`), never destructured — not renamed, not beside a rest: `omit(input, ['partner_id'])` drops it —, and an object is built with `product_limit: productLimit` | constitutional | `gate:variables-camel-case` | PRJ-20 / ❌ |
 | PRJ-21 | A variable that holds the result of a write carries the resource and what happened to it (`productPublished`), as its event reads, never a bare `saved` or `created`; a loose value carries its context (`activeProducts`), and so does a boolean a record answers (`productDirty = product.isDirty()`), `this.…` inside the entity aside | constitutional | `gate:write-result-names` · `gate:record-predicate-names` · `manual` | PRJ-21 / ❌ |
 | PRJ-22 | A generic helper — lists, objects, numbers, control — comes from `@turystack/utils`, never rewritten in a project; one enters the library when it repeats in three places and carries no business rule; text, dates, money and phones are rules of the domain | constitutional | `gate:utils-hand-made` · `manual` | PRJ-22 / ❌ — the gate reads the shapes that can be nothing else (`[...new Set(x)]`, `.filter(Boolean)`, a `reduce` that only adds, `Object.fromEntries(Object.entries(…))`, a `Map` by a key, a function named as a helper); a loop that groups or counts is review |
-| PRJ-23 | An API's `src/` has one shape: at the root only `main.ts`, `serverless.ts` when the API runs on Lambda, and `app.module.ts`, which imports modules and neither registers a controller nor configures a library; `modules/` holds only `domains/`, `platform/` and `audiences/`; `contract/` holds `contract.ts`, `design.ts` and `openapi.ts`, and only the folders `impact/`, `fields/`, `routes/`, `document/`, `mocks/` and `tests/`; a test sits beside its file, and only one with no file of its own is in `contract/tests/<domain>/`; an optional folder exists when it has a file | constitutional | `gate:api-source-shape` · `manual` | The tree / ❌ — the gate reads every `apps/<api>` with an `app.module.ts`; the domain a test of `contract/tests/` is filed under is review |
+| PRJ-23 | An API's `src/` has one shape: at the root only `main.ts`, `serverless.ts` when the API runs on Lambda, and `app.module.ts`, which imports modules and neither registers a controller nor configures a library; `modules/` holds only `domains/`, `platform/` and `audiences/`; `contract/` holds `contract.ts`, `design.ts` and `openapi.ts`, and only the folders `impact/`, `fields/`, `routes/`, `document/`, `mocks/` and `tests/`; a test sits beside its file, and only one with no file of its own is in `contract/tests/<domain>/`; `i18n/` holds `index.ts` alone, the list of locales, and the texts sent to a person are in `apps/workers/src/i18n/`; an optional folder exists when it has a file | constitutional | `gate:api-source-shape` · `manual` | The tree / ❌ — the gate reads every `apps/<api>` with an `app.module.ts`; the domain a test of `contract/tests/` is filed under is review |
 | PRJ-24 | An app with a config schema has a `.env.example` in the repository, its own or the root's, with the names and no secret; the `.gitignore` that has `.env.*` has `!.env.example` after it | constitutional | `gate:env-example-versioned` | The tree / ❌ — the gate asks whether the file is versioned, never what it holds |
 | PRJ-L1 | `@turystack/backend-config` is the source of truth for lint, format and TypeScript; a project never redefines those rules locally | stack lint | `gate:config-extends` | Dependency injection / ❌ |
 
@@ -588,7 +591,7 @@ apps/
 │       ├── notifications/        the product's topics, alerts, categories and audiences, for the library
 │       ├── oauth/                classes the sign-in library calls, over the iam domain
 │       ├── support/              what several controllers use at run time
-│       ├── i18n/
+│       ├── i18n/                 index.ts alone: the locales, no text (PRJ-23)
 │       └── testing/
 │           └── sales-test-tenant.factory.ts  what the test audience hands a run: tenant, operator
 ├── auth/                         the sign-in application
@@ -607,6 +610,7 @@ apps/
         ├── workers.module.ts     AppWorkersModule: the one WorkersModule.register every handler imports (BGH-7)
         ├── config/
         │   └── config.schema.ts
+        ├── i18n/                 the words of what is sent to a person, one folder per locale
         ├── notifications/
         │   └── send-notification.handler.ts   the notification consumer the project is born with
         └── domains/
@@ -1192,6 +1196,7 @@ that needs it, its adapter in that same domain (`ARC-LAY-8`, `ADP-L1`) — see
 - `[PRJ-2]` Create `OrderModule` just to re-export the domain's providers, or register a global lib a second time inside a domain. A domain module that receives its adapters' options and binds them to its ports is not that: it exports the port tokens, never the use-cases (`07-adapters.md`).
 - `[PRJ-3]` Put a schema, a migration, an entity or a use case inside a delivery app.
 - `[PRJ-23]` List controllers or write `DatabaseModule.register(…)` in `app.module.ts`, keep `modules/sales-domain.module.ts` or `contract/counts.ts` flat, or add `contract/helpers/` — they go to `modules/audiences/`, `modules/platform/`, `modules/domains/sales.module.ts`, `contract/fields/counts.ts`, and to the folder of what each helper is.
+- `[PRJ-23]` Write the words of an e-mail in `apps/api/src/i18n/en/iam/index.ts` — nobody reads them there: they go to `apps/workers/src/i18n/`, in every locale the web apps have.
 - `[PRJ-23]` Put `counts.test.ts` in `contract/tests/sales/` while `counts.ts` is in `contract/fields/` — it sits beside its file.
 - `[PRJ-24]` Ignore `.env.*` without `!.env.example` — the example never leaves the machine of who wrote it.
 - `[ARC-TOP-6]` Read `process.env` in a controller, use-case, adapter or `main.ts`.
