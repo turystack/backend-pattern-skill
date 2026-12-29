@@ -459,7 +459,7 @@ silence, so it carries `!.env.example` on the next line. **[PRJ-24]**
 | PRJ-9 | A config file (`*.config.*`, `*.setup.*`, `*.global.*`) lives at its package root; no `src/test/` folder — a domain's test helpers live in `src/support/test/`, the API's E2E helpers in `e2e/support/` | constitutional | `gate:config-at-root` | The tree / ❌ |
 | PRJ-10 | Human text writes the project's name in Title Case; the lowercase slug only as an identifier | constitutional | `gate:project-name-case` | PRJ-10 / ❌ |
 | PRJ-11 | A domain's `support/` holds only the transversal — exceptions, providers, seed, `crypto/` (a port is the domain's `src/ports/`, never `support/ports/`, `ADP-L1`); no function in it takes or injects a `Repository`, and none runs an operation (its tests and `*.seed.ts` excepted — the seed is the bootstrap) — a rule goes to its entity, a read or write to a use-case of its context | constitutional | `gate:support-no-repository` · `gate:support-no-operation` · `manual` | Domain anatomy / ❌ |
-| PRJ-12 | Every domain constant is declared in its entity's `{entity}.constants.ts`; an adapter module's tokens in `adapters/{name}/{name}.constants.ts`; an `export const UPPER_CASE` anywhere but a `*.constants.ts`, a port's token in its `ports/{name}/{name}.port.ts` (`ADP-L1`), `packages/database/src/database.enums.ts` (a column's closed set, `TAB-4`) or a domain's `support/<domain>.seed.data.ts` (a seed's rows, `PRJ-18`) is refused | constitutional | `gate:constants-file` | Domain anatomy / ❌ |
+| PRJ-12 | Every domain constant is declared in its entity's `{entity}.constants.ts`; an adapter module's tokens in `adapters/{name}/{name}.constants.ts`; an `export const UPPER_CASE` anywhere but a `*.constants.ts`, a port's token in its `ports/{name}/{name}.port.ts` (`ADP-L1`), `packages/database/src/schema/<domain>.enums.ts` (a column's closed set, `TAB-4`) or a domain's `support/<domain>.seed.data.ts` (a seed's rows, `PRJ-18`) is refused | constitutional | `gate:constants-file` | Domain anatomy / ❌ |
 | PRJ-13 | A doc comment only on reusable code (libraries, `packages/*`, transversal `support/`); none in a controller, use-case, orchestrator or entity beyond a one-line why; no comment ever names a law id | constitutional | `gate:no-law-id-in-code` · `manual` | PRJ-13 / ❌ — the gate reads the law ids; whether a comment earns its place is review |
 | PRJ-14 | A blank line before and after every method, accessor and constructor of a class — the constructor's `) {}` and the next decorator included; consecutive fields may stay together — and between import groups | constitutional | `gate:section-spacing` | PRJ-14 / ❌ |
 | PRJ-15 | Each domain declares its own notifications in `domains/<domain>/src/notifications/`: its calculated alerts (`alerts/<name>.alert.ts`, `defineNotificationAlert`; `<domain>.alerts.ts` the domain's one `defineNotificationAlertSource` SQL statement, with a database test; never stored, no `notification` domain), its topics (`<name>.topic.ts`, listed by `<domain>.topics.ts`) and the templates they use, beside them — `emails/<name>.email.tsx` (body in JSX) with its render test, `whatsapp/<name>.whatsapp.ts` with its test, nothing else in a channel folder; only the topic imports its templates; no shared templates package; a domain never imports another domain's topics or templates; no `createElement(` in a domain's source | constitutional | `gate:email-template-jsx` | PRJ-15 / ❌ |
@@ -476,6 +476,33 @@ silence, so it carries `!.env.example` on the next line. **[PRJ-24]**
 
 Ids are stable across versions. A gap in the numbering is a law that moved to
 the constitution — the table below says where it went.
+
+## The database package
+
+One file of tables per domain, with the closed sets of its columns beside it:
+
+```text
+packages/database/src/
+├── schema/
+│   ├── iam.ts                  iamTables, iamRelations
+│   ├── iam.enums.ts            SESSION_CLIENTS, OTP_PURPOSES
+│   ├── billing-account.ts      a domain too long for one file splits by context,
+│   ├── billing-invoice.ts      <domain>-<context>
+│   ├── billing.enums.ts        and keeps one file of enums
+│   ├── columns.ts              a column every table repeats (created_at, updated_at)
+│   └── database.ts             databaseSchema, databaseRelations: every domain, joined
+├── queries/                    search conditions two domains share, each with its test
+└── index.ts
+```
+
+A domain's file holds its tables in one `defineDatabaseSchema((schema) => ({ … }))`
+and its relations beside them; `schema/database.ts` only spreads them. A
+foreign key to another domain's table goes through the `tables` argument, so no
+domain's file imports another's. A one-file `database.schema.ts` with
+`database.enums.ts` is still read by every gate.
+
+The order of the columns in a table is a decision, not an alphabet: the formatter
+never sorts the keys of a file under `src/schema/`.
 
 ## Governed by the constitution
 
@@ -927,7 +954,7 @@ and four digits), one row per organization. It belongs to no shipment, and it
 means nothing outside shipping, so its context is the domain. Every name below
 is the whole name, `shipping-label-sequence`, in the form each place spells it.
 
-**The table** — `packages/database/src/database.schema.ts`. The domain prefix
+**The table** — `packages/database/src/schema/shipping.ts`. The domain prefix
 is written once, because the context is the domain's own word. The key is the
 whole name + `_id`, as `turystack-modeling-pattern` › `TAB-2` gives a weak
 entity — never `label_sequence_id`, and every foreign key that points at the
