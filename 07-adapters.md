@@ -249,7 +249,7 @@ export class BillingModule {
   }
 }
 
-// apps/api/src/modules/billing-domain.module.ts — the app's closure: the configuration in, the use-cases it consumes
+// apps/api/src/modules/domains/billing.module.ts — the app's closure: the configuration in, the use-cases it consumes
 // registered as ever (ARC-TOP-3); apps/workers does the same from its own config.schema.ts
 @Module({
   imports: [

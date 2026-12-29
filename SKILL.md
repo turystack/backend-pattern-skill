@@ -136,8 +136,9 @@ that says `none` states no law of its own — everything in it is cited.
     every relations constant `satisfies
     RepositoryWith<…>`, and a seed's rows in `support/<domain>.seed.data.ts`
     with every i18n text in every content locale, every generic helper from
-    `@turystack/utils`? (`PRJ-11`, `PRJ-12`, `PRJ-13`, `PRJ-14`, `PRJ-15`,
-    `PRJ-18`, `PRJ-22`, `REP-L3`)
+    `@turystack/utils`? In an API, does `app.module.ts` only import modules, with
+    each file of `modules/` and `contract/` in its folder? (`PRJ-11`, `PRJ-12`,
+    `PRJ-13`, `PRJ-14`, `PRJ-15`, `PRJ-18`, `PRJ-22`, `PRJ-23`, `REP-L3`)
 15. **Coverage.** Does every business file you touched have exactly one
     `.test.ts`, its unit and database cases together, at 85% or more from
     that one run — no `.integration.test.ts` — and does each controller have

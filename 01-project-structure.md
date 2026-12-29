@@ -14,7 +14,7 @@ Folders exist when they hold real code; the CLI does not create empty zones.
 **Rules defined here:** `PRJ-1` · `PRJ-2` · `PRJ-3` · `PRJ-4` · `PRJ-5` ·
 `PRJ-6` · `PRJ-7` · `PRJ-8` · `PRJ-9` · `PRJ-10` · `PRJ-11` · `PRJ-12` ·
 `PRJ-13` · `PRJ-14` · `PRJ-15` · `PRJ-16` · `PRJ-17` · `PRJ-18` · `PRJ-19` ·
-`PRJ-20` · `PRJ-21` · `PRJ-22` · `PRJ-L1` — the law is the *Invariants* table below;
+`PRJ-20` · `PRJ-21` · `PRJ-22` · `PRJ-23` · `PRJ-24` · `PRJ-L1` — the law is the *Invariants* table below;
 every ❌ item cites the id it violates.
 
 ## 🌐 Generic pattern (portable — stack-independent)
@@ -31,9 +31,10 @@ and it is what makes the domain testable with no infrastructure. **[PRJ-1]**
 
 A module the whole app depends on — database, logger, IAM, cache — is registered
 at the root of the app that consumes it, never re-registered per domain and
-never wrapped in a local module that only re-exports it. A second registration
-means a second instance, a second connection pool and a configuration that
-drifts. **[PRJ-2]**
+never wrapped in a local module that only re-exports it. In an API that place is
+the library's file in `modules/platform/`, where its configuration is written
+(`PRJ-23`). A second registration means a second instance, a second connection
+pool and a configuration that drifts. **[PRJ-2]**
 
 **PRJ-3 — a shared artifact never lives inside a delivery app.**
 
@@ -422,6 +423,26 @@ const productIds = unique(lines.map((line) => line.product_id))
 const total = sumBy(lines, (line) => line.amount)
 ```
 
+**PRJ-23 — in an API's `src/`, each file has one place.**
+
+The root holds `main.ts` and `app.module.ts`, and `app.module.ts` only imports
+modules: it registers no controller and configures no library. `modules/` has
+three folders, one file per thing: `domains/`, a domain that needs
+configuration, and the orchestration; `platform/`, a library the API configures;
+`audiences/`, an audience with its controllers. `contract/` keeps `contract.ts`,
+`design.ts` and `openapi.ts` at its root and the rest by what it is: `impact/`,
+`fields/`, `routes/`, `document/`, `mocks/`. A test sits beside its file; one
+that proves a rule across several contracts has no file of its own and goes to
+`contract/tests/<domain>/`. An optional folder exists only when it has a
+file. **[PRJ-23]**
+
+**PRJ-24 — `.env.example` is in the repository.**
+
+An application with a config schema says what a person fills in to run it: the
+names, never a secret, in its own `.env.example` or the root's. The `.gitignore`
+that keeps the secrets out with `.env.*` takes the example with them, in
+silence, so it carries `!.env.example` on the next line. **[PRJ-24]**
+
 ### Invariants (the law the gates enforce)
 
 
@@ -449,6 +470,8 @@ const total = sumBy(lines, (line) => line.amount)
 | PRJ-20 | A variable and a parameter are camelCase; a snake_case key — object key, type member, contract, column, event — is read where it lives (`order.store_id`), never destructured — not renamed, not beside a rest: `omit(input, ['partner_id'])` drops it —, and an object is built with `product_limit: productLimit` | constitutional | `gate:variables-camel-case` | PRJ-20 / ❌ |
 | PRJ-21 | A variable that holds the result of a write carries the resource and what happened to it (`productPublished`), as its event reads, never a bare `saved` or `created`; a loose value carries its context (`activeProducts`), and so does a boolean a record answers (`productDirty = product.isDirty()`), `this.…` inside the entity aside | constitutional | `gate:write-result-names` · `gate:record-predicate-names` · `manual` | PRJ-21 / ❌ |
 | PRJ-22 | A generic helper — lists, objects, numbers, control — comes from `@turystack/utils`, never rewritten in a project; one enters the library when it repeats in three places and carries no business rule; text, dates, money and phones are rules of the domain | constitutional | `gate:utils-hand-made` · `manual` | PRJ-22 / ❌ — the gate reads the shapes that can be nothing else (`[...new Set(x)]`, `.filter(Boolean)`, a `reduce` that only adds, `Object.fromEntries(Object.entries(…))`, a `Map` by a key, a function named as a helper); a loop that groups or counts is review |
+| PRJ-23 | An API's `src/` has one shape: at the root only `main.ts` and `app.module.ts`, which imports modules and neither registers a controller nor configures a library; `modules/` holds only `domains/`, `platform/` and `audiences/`; `contract/` holds `contract.ts`, `design.ts` and `openapi.ts`, and only the folders `impact/`, `fields/`, `routes/`, `document/`, `mocks/` and `tests/`; a test sits beside its file, and only one with no file of its own is in `contract/tests/<domain>/`; an optional folder exists when it has a file | constitutional | `gate:api-source-shape` · `manual` | The tree / ❌ — the gate reads every `apps/<api>` with an `app.module.ts`; the domain a test of `contract/tests/` is filed under is review |
+| PRJ-24 | An app with a config schema has a `.env.example` in the repository, its own or the root's, with the names and no secret; the `.gitignore` that has `.env.*` has `!.env.example` after it | constitutional | `gate:env-example-versioned` | The tree / ❌ — the gate asks whether the file is versioned, never what it holds |
 | PRJ-L1 | `@turystack/backend-config` is the source of truth for lint, format and TypeScript; a project never redefines those rules locally | stack lint | `gate:config-extends` | Dependency injection / ❌ |
 
 Ids are stable across versions. A gap in the numbering is a law that moved to
@@ -470,7 +493,7 @@ What follows is how the Turystack backend expresses them.
 | `ARC-LAY-9` | An operation never calls another operation. | `use-cases/` never import `use-cases/`; composition lives in the domain's `orchestrators/`, or in `domains/~orchestration` when it crosses domains |
 | `ARC-CTR-9` | The contract is the entity schemas and the routes beside their controllers. | the domain holds its entity schemas; each `{resource}.controller.contract.ts` holds its routes and mocks; `apps/api/src/contract/contract.ts` assembles them; a frontend never imports either. `defineRoute`, `defineContract`, `failure`, `serveContract` and `diffContract` come from `@turystack/nestjs-server/contract` |
 | `ARC-DEL-1` | The delivery boundary is thin. | `controllers/` translate and delegate |
-| `ARC-TOP-3` | An app registers only the provider closure it consumes. | each `app.module.ts` registers its own closure |
+| `ARC-TOP-3` | An app registers only the provider closure it consumes. | each app's own modules register its closure: in an API, `modules/domains/` (`PRJ-23`) |
 | `ARC-TOP-4` | A folder exists when it has real code. | no `.gitkeep` layer placeholders |
 | `ARC-TOP-6` | Config is validated at boot and read through a typed service. | `config.schema.ts` + injected config; no `process.env` downstream |
 | `ARC-TOP-8` | One spelling per variable, from the catalog. | `defineConfigSchema({ ...envSchema('DATABASE_URL', 'PORT'), MY_KEY: z.string() })` — catalogued keys only through `envSchema` (`@turystack/nestjs-config`) |
@@ -504,15 +527,27 @@ apps/
 │   │   └── scenarios.exempt.ts   the scenarios no E2E can reproduce, with the reason
 │   └── src/                      by role
 │       ├── main.ts               only Server.create
-│       ├── app.module.ts
+│       ├── app.module.ts         imports the modules, nothing else (PRJ-23)
 │       ├── modules/
-│       │   └── sales-domain.module.ts  one domain's provider closure
+│       │   ├── domains/          one file per domain that needs configuration, and the orchestration
+│       │   │   └── sales.module.ts       one domain's provider closure
+│       │   ├── platform/         one file per configured library: access, database, events, oauth…
+│       │   │   └── database.module.ts
+│       │   └── audiences/        one file per audience, with its controllers
+│       │       └── console.module.ts
 │       ├── config/
 │       │   └── config.schema.ts
 │       ├── contract/
 │       │   ├── contract.ts       defineContract: every controller's routes, the seed and the session
 │       │   ├── openapi.ts        writes openapi/{audience}.json, what react-query-sdk and native-molda read
-│       │   └── design.ts         serveContract, what `pnpm design` runs
+│       │   ├── design.ts         serveContract, what `pnpm design` runs
+│       │   ├── impact/           what each action affects
+│       │   ├── fields/           fields and shapes several contracts use
+│       │   ├── routes/           routes a library serves, declared for the contract
+│       │   ├── document/         what changes in the published OpenAPI
+│       │   ├── mocks/            the Design's examples that belong to no controller
+│       │   └── tests/
+│       │       └── sales/        tests of a rule across several contracts
 │       ├── database/
 │       │   └── seed.ts
 │       ├── controllers/
@@ -521,6 +556,9 @@ apps/
 │       │           └── order/    one folder per resource
 │       │               ├── order.controller.ts
 │       │               └── order.controller.contract.ts  its routes, request, response and mocks
+│       ├── notifications/        the product's topics, alerts, categories and audiences, for the library
+│       ├── oauth/                classes the sign-in library calls, over the iam domain
+│       ├── support/              what several controllers use at run time
 │       ├── i18n/
 │       └── testing/
 │           └── sales-test-tenant.factory.ts  what the test audience hands a run: tenant, operator
@@ -610,6 +648,8 @@ packages/                         shared: backend, frontend, or both
 - `apps/api/src` is organized by role. `controllers/{audience}/{domain}/{resource}/`
   holds `{resource}.controller.ts` and its route contract
   `{resource}.controller.contract.ts` (`CTL-12`), and nothing else (`CTL-10`).
+  `notifications/`, `oauth/`, `support/` and the folders inside `modules/` and
+  `contract/` are born with their first file (`ARC-TOP-4`).
 - The E2E suite lives outside `src`, in `apps/api/e2e/`: one
   `{audience}/{domain}/{resource}.e2e.test.ts` per controller, the helpers in
   `e2e/support/`, the scenarios no E2E can reproduce in
@@ -660,8 +700,23 @@ packages/                         shared: backend, frontend, or both
   the one role of the app is `<stage>-<project>-workers-role`. Renaming a
   deployed handler recreates its queues under the new name: drain them
   first.
-- `app.module.ts` registers controllers, the provider closure and global modules;
-  a domain's closure is one file under `modules/`.
+- `app.module.ts` only imports modules (`PRJ-23`). A domain's closure is
+  `modules/domains/{domain}.module.ts`; a library's configuration,
+  `modules/platform/{library}.module.ts`; an audience's controllers,
+  `modules/audiences/{audience}.module.ts`, which imports the domains it serves:
+
+  ```typescript
+  // apps/api/src/app.module.ts
+  @Module({
+    // the audiences first: Nest matches a path in the order the modules come in
+    imports: [ConsoleAudienceModule, SalesDomainModule, AccessPlatformModule, DatabasePlatformModule],
+  })
+  export class AppModule {}
+
+  // apps/api/src/modules/audiences/console.module.ts
+  @Module({ controllers: [OrderConsoleController], imports: [SalesDomainModule] })
+  export class ConsoleAudienceModule {}
+  ```
 - `main.ts` contains only `Server.create`.
 - A multi-audience API adds only the `{audience}/` level, in `controllers/` and
   in `e2e/`; each route contract sits beside its controller.
@@ -1107,6 +1162,9 @@ that needs it, its adapter in that same domain (`ARC-LAY-8`, `ADP-L1`) — see
 - `[ARC-LAY-7]` Use `src/support` as a generic destination for ownerless code.
 - `[PRJ-2]` Create `OrderModule` just to re-export the domain's providers, or register a global lib a second time inside a domain. A domain module that receives its adapters' options and binds them to its ports is not that: it exports the port tokens, never the use-cases (`07-adapters.md`).
 - `[PRJ-3]` Put a schema, a migration, an entity or a use case inside a delivery app.
+- `[PRJ-23]` List controllers or write `DatabaseModule.register(…)` in `app.module.ts`, keep `modules/sales-domain.module.ts` or `contract/counts.ts` flat, or add `contract/helpers/` — they go to `modules/audiences/`, `modules/platform/`, `modules/domains/sales.module.ts`, `contract/fields/counts.ts`, and to the folder of what each helper is.
+- `[PRJ-23]` Put `counts.test.ts` in `contract/tests/sales/` while `counts.ts` is in `contract/fields/` — it sits beside its file.
+- `[PRJ-24]` Ignore `.env.*` without `!.env.example` — the example never leaves the machine of who wrote it.
 - `[ARC-TOP-6]` Read `process.env` in a controller, use-case, adapter or `main.ts`.
 - `[ARC-TOP-8]` Hand-write `DATABASE_URL: z.string().url()` in `config.schema.ts`, or name a lib's variable your own way (`STORAGE_BUCKET`, `JWT_SECRET`) — take it with `envSchema(...)`.
 - `[PRJ-1]` Have an entity import `@turystack/nestjs-database`, or the table registration import a use-case.

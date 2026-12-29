@@ -453,7 +453,7 @@ export const billingAlertSource = defineNotificationAlertSource({
   `,
 })
 
-// apps/api/src/app.module.ts
+// apps/api/src/modules/platform/notifications.module.ts
 NotificationsModule.forRoot((config) => ({ topics: [...iamTopics, ...billingTopics], alertSources: [billingAlertSource], … }))
 ```
 

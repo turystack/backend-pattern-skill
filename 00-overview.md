@@ -39,7 +39,7 @@ There is one shape, so there is nothing to detect before writing code:
 | Table changes | `apps/workers/src/domains/<domain>/consumers/`, with `@Handler('dynamodb-stream', { table })` — every write of one DynamoDB table of the same domain (`DST-1`), in a project that ran `turystack add dynamodb` |
 | Workers config | `apps/workers/src/workers.module.ts` — one `WorkersModule.register({ adapter: 'aws', project, infra: { role: true, vpc: true, bucket } })` (`@turystack/nestjs-events/workers`) every handler imports |
 | A search index | `domains/<name>/src/search/` — `defineIndex` (`@turystack/nestjs-search`); written by a workers handler, never the API (`16-search.md`) |
-| Publishing | the API registers `PublisherModule.registerAsync` (`@turystack/nestjs-events/publisher`) once at the root — always a bus: Floci's on a developer machine, AWS's on a stage; unit tests use `PublisherTestingModule` (`/testing`) |
+| Publishing | the API registers `PublisherModule.registerAsync` (`@turystack/nestjs-events/publisher`) once, in `modules/platform/` (`PRJ-23`) — always a bus: Floci's on a developer machine, AWS's on a stage; unit tests use `PublisherTestingModule` (`/testing`) |
 
 Every workers handler but `dynamodb-stream` goes through EventBridge — a queue
 only sits behind a rule, and S3 arrives through it too. Resources are named `<stage>-<project>-<name>`

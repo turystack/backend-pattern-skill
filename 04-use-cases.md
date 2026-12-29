@@ -1266,7 +1266,8 @@ when a step is another use-case's whole responsibility.
 
 ### Registration per consumer
 
-The API/handler root module registers the use-case and its transitive dependencies.
+The consumer registers the use-case and its transitive dependencies: the API in the
+domain's file of `modules/domains/` (`PRJ-23`), a handler in its own module.
 Do not create `OrderModule` just to re-export all of the domain's providers. A
 small handler must not carry operations it never runs.
 
