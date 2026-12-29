@@ -154,9 +154,19 @@ what they return with `toEntity`.
 **`is_test` is the repository's, never the caller's.** Every table has the
 column, added by the schema builder (`turystack-modeling-pattern` › `TAB-17`).
 `insert`, `insertMany`, `upsert` and `upsertMany` stamp it from the test
-context — `true` inside `runInTestContext`, `false` outside — as they stamp
-`created_by`; a value in `data` or `set` is refused before the query runs. No
-use-case, route or seed writes it, and nothing changes it after the insert.
+context — `true` inside a test, `false` outside — as they stamp `created_by`; a
+value in `data` or `set` is refused before the query runs. No use-case, route or
+seed writes it, and nothing changes it after the insert.
+
+**Outside a test, a test row does not exist.** No read answers it, no count adds
+it, no write lands on it, on every environment: nothing in the product filters
+`is_test`. Inside one, reads see the test's rows and the real ones. The mark is
+the context's (`runInTest` of `@turystack/nestjs-context`): a request that
+proves its run opens it, an event carries it to the worker, and a job started by
+the clock has none. A webhook of a provider arrives with none either, so its
+handler asks the row it names — `isTestRow({ where })` of the repository — and
+runs the rest inside `runInTest`. Only hand-written SQL (`raw`, an alert source)
+filters by itself: `not is_test`.
 
 ### Injecting a table
 
