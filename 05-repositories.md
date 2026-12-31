@@ -31,7 +31,8 @@ An operation names, in its constructor, the repository of its context — the
 one table its folder is named after (`UC-8`). That repository is the
 persistence library's, typed from the schema and the table's registration —
 never written by hand, never wrapped. It reaches the context's relations in
-the same statement, so a screen's read needs no second repository (`UC-9`).
+the same statement, another domain's included, so a read needs no second
+repository (`UC-9`, `REP-10`).
 What a table needs beyond rows — its entity, its soft delete — is declared
 once, where the domain registers the table, and every read and write honours
 it from there.
@@ -72,11 +73,11 @@ name one write (`EVT-7`).
 | REP-5 | Hydration is explicit and consistent: the entity's constructor is the mapping, a related FK is held as an Identity | constitutional | `manual` | Registering a table / ❌ |
 | REP-8 | A recurring query needs a coherent index and a database case; an index is never added on intuition | constitutional | `manual` | Database placement |
 | REP-9 | A schema change ships as a versioned migration compatible with the rollout | constitutional | `gate:migration-shape` | Database placement / ❌ |
-| REP-10 | A use-case injects only its own domain's tables, never another domain's; cross-domain data comes through a flow of `domains/~orchestration`, which calls the other domain's operation and passes the data in the input (`ARC-LAY-9`, `ARC-LAY-10`) | constitutional | `gate:database-service-scope` · `manual` | Injecting a table / ❌ |
+| REP-10 | A use-case injects only its own domain's repositories and writes only its own domain's tables. A read reaches another domain's rows by a join — a relation in `with` to show them, `related` to filter by them, `relatedSort` to order by one — and that is preferred to a second read (`UC-9`). What needs the other domain's write, rule or operation is a flow of `domains/~orchestration`, which passes the fact in the input (`ARC-LAY-4`) | constitutional | `gate:database-service-scope` · `manual` | Injecting a table / ❌ |
 | REP-11 | A check that reads rows another caller may change at the same time ("another owner remains", "the balance covers it") serializes on those rows: it reads them with the repository's row lock inside the operation's transaction before it decides; never a dummy write — a write whose data is only `updated_at` — standing in for the lock | constitutional | `gate:no-dummy-write-lock` | Row lock / ❌ |
 | REP-12 | An entity edit is written back through the entity — only the fields it changed since it was loaded, conditioned on the version it was loaded with (a stale write is refused, 409); nothing changed, nothing written and no version bump. The row's version (`updated_at`) is the persistence library's: stamped on every write, strictly increasing per row, never written by a caller nor by a trigger the project adds | constitutional | `manual` | Writing an entity back / ❌ |
 | REP-13 | A table reached by controllers of more than one audience declares its `readers` once, beside the schema (`defineReaders`), and registers them in `defineDatabaseTables(…, { <table>: { entity, readers } })`; every read and every write on it — by `where`, by key, an upsert — passes `reader: options.reader`, so what the reader cannot see never comes back, is never locked and never written; an insert writes the scope from the session, `query`/`raw` take `{ unscoped: true }` only where the call means every row, and a `with` the table's readers refuse is read in its own use-case | constitutional | `gate:table-readers` · `manual` | Readers / ❌ |
-| REP-L1 | Every list is `findPage`, and its slice counts `countBy`, over `@turystack/query-dsl` values; never a string `where`, a coerced `page`/`limit`, a hand-written sort or a hand-written `GROUP BY`; every collection a route answers is that page, `{ data, meta }` of `PaginatedResponseSchema` — never a bare array nor a `data` without its pagination `meta`, on any method — and only a small join of ONE item stays embedded in the item (`invoice.lines`) | stack lint | `grit:no-hand-rolled-filter` · `grit:no-hand-rolled-list-query` · `gate:list-paginated` | Lists / ❌ |
+| REP-L1 | Every list is `findPage`, its slice counts `countBy`, and any other number of the rows `count` or `aggregate`, over `@turystack/query-dsl` values; the database pages, counts and sums, never a `.slice`, a `.length` or a `reduce` over rows read whole; never a string `where`, a coerced `page`/`limit`, a hand-written sort or a hand-written `GROUP BY`; every collection a route answers is that page, `{ data, meta }` of `PaginatedResponseSchema` — never a bare array nor a `data` without its pagination `meta`, on any method — and only a small join of ONE item stays embedded in the item (`invoice.lines`) | stack lint | `grit:no-hand-rolled-filter` · `grit:no-hand-rolled-list-query` · `gate:list-paginated` · `gate:no-memory-page` · `gate:no-rows-to-count` | Lists / ❌ |
 | REP-L3 | A `with` block several reads share is a `<ENTITY>_RELATIONS` constant in its entity's `*.constants.ts`, declared `as const satisfies RepositoryWith<'<table>'>` (`@turystack/nestjs-database`): a relation or column the schema does not have fails where the constant is written | stack lint | `gate:relations-typed` | Relations constants / ❌ |
 | REP-L2 | An optional value passes straight through: the repository skips a write key whose value is `undefined` (an update keeps the column, an insert takes the default; `null` clears), so no use-case, controller or test helper builds data or an input key by key around `undefined` — no `...(x === undefined ? {} : { x })` and no `...(x !== undefined ? { x } : {})` | stack lint | `gate:no-undefined-spread` | Undefined is skipped / ❌ |
 | REP-L5 | A loaded entity is written back with `repository.update(entity)` — never `updateById(id, { field: entity.field })` for an edit; `touch: true` only when the aggregate changed through another table; `changes()` taken before the call; no `updated_at` in any write's data or `set` (the repository refuses it) and no `updated_at` trigger in a migration; `DatabaseStaleRecordError` (409, `database.stale_record`) answered, never caught to retry blind | stack lint | `manual` | Writing an entity back / ❌ |
@@ -87,7 +88,8 @@ Ids are stable across versions; a gap is a law that moved to the constitution.
 `REP-7` became `REP-L1` — it names a library, so it is a stack lint, not a
 portable law. The gate of `REP-10` refuses `DatabaseService` in an
 operation, whose raw queries reach every table; an `@InjectRepository` naming
-another domain's table stays with review.
+another domain's table is `UC-8`'s gate, and a write that reaches one through
+`raw` stays with review.
 
 **Why REP-1 forbids `cancelOrder` in persistence.** A business verb in the
 persistence layer puts the same rule in two places: the entity that owns the
@@ -126,9 +128,10 @@ DynamoDB counterpart belong to the `@turystack/nestjs-database` documentation.
 | `findById(id, options)` | PK, when absence is an answer | `Entity \| undefined` |
 | `findFirst(config)` / `findFirstOrThrow(config, error)` | `where`, `with`, `orderBy` | `Entity \| undefined` / `Entity` |
 | `findMany(config)` / `findManyByIds(ids)` | `where`, `with`, `orderBy`, `limit`, `offset` / PKs | `Entity[]` |
-| `findPage(options)` | `where`, `with`, `filter`, `search`, `sort`, `pagination`, `timeZone` | `PaginatedResponse<Entity>` |
+| `findPage(options)` | `where`, `with`, `filter`, `search`, `sort`, `relatedSort`, `pagination`, `timeZone` | `PaginatedResponse<Entity>` |
 | `count({ where })` / `exists({ where })` | | `number` / `boolean` |
 | `countBy(options)` | `findPage`'s `where`, `filter`, `search`, `timeZone` — no `sort`, no `pagination` — and `by`, one closed-set or boolean column; the filter on `by` itself is left out | `{ total, by: Record<value, number> }`, every value a key |
+| `aggregate(options)` | `where`, `filter`, `search`, `timeZone` as in `findPage`; `count` (`true`, or names each with its condition), `sum`, `avg`, `min`, `max` over columns; `by`, columns or a period of a timestamp (`{ column, unit: 'day' }`, which asks for `timeZone`); `sort`, `limit` | one row, or one per group with `by`: `{ by, count, sum, … }` |
 | `insert(data)` / `insertMany(data[], { chunkSize })` | data without the key: the repository generates the table's prefixed id (`schema.id('<prefix>')`, `turystack-modeling-pattern` › `TAB-20`); a key passed in must be a well-formed id of that prefix, or the insert throws | `Entity` / `Entity[]`, the key set |
 | `update(entity, { touch })` | an entity this repository loaded — writes its dirty fields only, conditioned on its loaded `updated_at` | the same `Entity`, refreshed |
 | `updateById(id, data)` / `updateMany({ where, data })` | `where` required; never an entity's edit (`REP-L5`) | `Entity` / `Entity[]` |
@@ -137,7 +140,7 @@ DynamoDB counterpart belong to the `@turystack/nestjs-database` documentation.
 | `deleteById(id)` / `deleteMany({ where })` / `deleteManyByIds(ids)` | table **without** soft delete | `Entity` / `Entity[]` / `number` |
 | `softDeleteById(id)` / `softDeleteMany({ where })` / `restoreById(id)` | table **with** soft delete | `Entity` / `Entity[]` |
 | `purgeById(id)` / `purgeMany({ where })` | table **with** soft delete — physical, explicit | `number` |
-| `query()` / `raw(sql)` / `toEntity(row)` | joins, aggregates, SQL on the current transaction | rows / rows / `Entity` |
+| `query()` / `raw(sql)` / `toEntity(row)` | what no method above says, on the current transaction | rows / rows / `Entity` |
 
 **A tenant-scoped upsert passes `where` with the scope.** The repository does not know which column scopes a row, and without `set` the update carries every column of `data` but the key and the target — `organization_id` included. A target that is not unique per tenant would land on another tenant's row and move it: `where: (fields, { eq }) => eq(fields.organization_id, input.organization_id)` turns that into a failed call instead.
 
@@ -214,7 +217,8 @@ export class CancelOrderUseCase {
 - A multi-table aggregate (`REP-4`): read the root with `with`, which hydrates
   each relation by its own table's registration; write every table in the one
   use-case that owns the aggregate, under `@Transactional()`.
-- A screen's read is one call with `with` (`UC-9`). A relation without
+- A read is one call with `with` (`UC-9`), and the relation may be another
+  domain's: the invoice brings its `organization` (`REP-10`). One without
   `columns` arrives as its entity, at any depth; a relation with `columns`
   arrives as a plain object typed by what it picked:
 
@@ -786,6 +790,43 @@ The whole use-case, with its input type, is `04-use-cases.md` › *Lists*.
   `findPage` they label (`03-controllers.md` › `CTL-13`): one statement for
   every slice, never `findPage` once per value, never `query()` with a
   hand-written `GROUP BY` (`REP-L1`).
+- **A number is asked from the database, never from the rows** (`REP-L1`). How
+  many there are is `count`; how much they add up to, per state or per day, is
+  one `aggregate`, with the list's own `where`, `filter` and `reader`:
+
+```typescript
+const salesByDay = await this.orderRepository.aggregate({
+  by: { day: { column: 'paid_at', unit: 'day' } },
+  count: true,
+  sum: ['total_cents'],
+  filter: { paid_at: query.paid_at },
+  sort: [{ direction: 'asc', field: 'by.day' }],
+  timeZone: input.time_zone,
+  where: { organization_id: input.organization_id, status: 'paid' },
+})
+// [{ by: { day: '2026-03-02' }, count: 12, sum: { total_cents: 184000 } }, …]
+```
+
+  The day is the zone's, so a sale at 23:30 falls where the store closed it. A
+  day with no sale has no row.
+- `findPage`'s `sort` takes the columns of its own table and, declared in
+  `relatedSort`, a column of a relation to one — another domain's included
+  (`REP-10`). A page sorted in memory is wrong: the next one is not there to
+  compare.
+
+```typescript
+return this.billingInvoiceRepository.findPage({
+  relatedSort: {
+    organization_name: ({ organization }) => organization.name,
+  },
+  sort: query.sort, // `organization_name`, or any column of the invoice
+  // …
+})
+```
+
+  No index serves an order that lives in another table: narrow the list by its
+  `where` first. A list always opened in that order keeps the value in a column
+  of its own.
 - `findPage`'s `search` is a column match (`contains`, `starts_with`,
   `exact`), not ranked text. When the screen needs relevance, typos, facets or
   several entities in one box, it is a search, not a list (`16-search.md` ›
@@ -925,11 +966,13 @@ fails the moment an old row cannot satisfy it.
 - `[REP-2]` Decide a business rule inside a `where` instead of in the entity.
 - `[REP-3]` Register a table with `deleted_at` and no `softDelete`, read it `withDeleted` without saying why, or purge on an operation's normal path.
 - `[REP-5]` Hide the row → entity difference behind a cast or an automatic parser.
-- `[REP-10]` Inject another domain's table; a flow composes that domain's public use-case (`04-use-cases.md` › *Flows and steps*).
+- `[REP-10]` Inject another domain's repository, or write its table through `raw`: to show its data, `with`; to change it, a flow over that domain's public use-case (`04-use-cases.md` › *Flows and steps*).
 - `[UC-9]` Read a relation with a second repository or a `findById` per row — `with` reaches it in the same statement.
 - `[REP-L3]` Declare `export const MEMBER_RELATIONS = { … } as const` with no `satisfies RepositoryWith<'membership'>` — a typo in a relation name then reaches the database instead of the build.
 - `[REP-L2]` Build a write's data or a use-case input key by key around `undefined` — `...(input.name === undefined ? {} : { name: input.name })`: the repository already skips it.
 - `[REP-L1]` Serve a client list with `findMany` + `limit`, or rebuild `page`, `limit` or `sort` in a query schema.
+- `[REP-L1]` Cut the page in memory — `const rows = await this.orderRepository.findMany({ where })`, then `{ data: rows.slice(offset, offset + limit), meta: { total_items: rows.length } }`: every page reads the whole table, and so does a `.filter` or a `.sort` over it.
+- `[REP-L1]` Read rows to get a number — `(await this.orderRepository.findMany({ where: { organization_id: input.organization_id } })).length`, or a `reduce` over them: `count`, `aggregate`.
 - `[REP-L1]` Answer a collection as a bare array or as `{ data }` with no pagination `meta` — `z.array(item)`, `z.object({ data: z.array(item) })` — on any method; the page is `PaginatedResponseSchema(item)`.
 - `[REP-L1, CTL-13]` Count a list's slices with `findPage` per value, `count` per value with a `where` rebuilt from the query, or `query()` with a hand-written `GROUP BY` — `countBy` takes the list's values as parsed.
 - `[ARC-CTR-8]` Convert a filter value between the query and `findPage` — map the name, pass the value.

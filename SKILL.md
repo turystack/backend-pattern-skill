@@ -71,7 +71,7 @@ that says `none` states no law of its own — everything in it is cited.
 | Entity schemas, in the domain; request and response schemas, beside the controller | `02-schemas.md` |
 | HTTP controller, request/response contract, availability read for a unique field, counts read for a sliced list | `03-controllers.md` |
 | Application operation, composing operations (orchestrator in the domain, flow and step across domains), transaction or saga decision, the operation's `options` (`reader`, `lock`) | `04-use-cases.md` |
-| Injecting a table, its registration, which rows each reader sees (`defineReaders`), writing an edited entity back (`update`, `updated_at`), soft delete, a list (`findPage`), a filter by a related table (`related`), row and advisory locks, indexes, migrations | `05-repositories.md` |
+| Injecting a table, its registration, which rows each reader sees (`defineReaders`), writing an edited entity back (`update`, `updated_at`), soft delete, a list (`findPage`), a total or a sum (`aggregate`), a join with another domain's table (`with`, `related`), row and advisory locks, indexes, migrations | `05-repositories.md` |
 | Entity guards and mutations, change tracking (`EntityOf`, `changes()`) | `06-entities.md` |
 | External integration not covered by a lib | `07-adapters.md` |
 | Consumer, queue handler, scheduled job or DynamoDB stream; where a handler lives (`consumers/`, `schedulers/`) | `08-background-handlers.md` |
@@ -116,12 +116,14 @@ that says `none` states no law of its own — everything in it is cited.
     a sibling? (`ARC-LAY-4`, `ARC-LAY-9`, `ARC-LAY-10`, `UC-10`, `UC-15`, `UC-16`)
 11. **Context.** Does each use-case sit in `use-cases/{context}/` and inject
     only its context's repository, with every cross-context write an
-    orchestrator and every cross-domain one a flow — and is each screen's read one statement with `with`?
-    (`PRJ-5`, `UC-8`, `UC-9`)
+    orchestrator and every cross-domain one a flow — and is each read one
+    statement with `with`, another domain's data included, with no query in a
+    loop? (`PRJ-5`, `UC-8`, `UC-9`, `REP-10`)
 12. **Lists.** Is every list a `QuerySchema` at the edge and a `findPage` in the
     use-case, with each param mapped to its column and its value passed as it
     arrived — and does a screen that slices it read `GET /{resources}/counts`
-    instead of counting rows or calling the list once per slice? Does every row
+    instead of counting rows or calling the list once per slice? Is no page,
+    count or sum made in memory? Does every row
     carry the same `can` the item read does? Is every collection a route answers
     that page — never a bare array nor a `data` without `meta` — with only a
     small join of one item embedded? (`ARC-CTR-8`, `REP-L1`, `CTL-13`,

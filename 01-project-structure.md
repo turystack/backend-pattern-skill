@@ -502,7 +502,8 @@ packages/database/src/
 A domain's file holds its tables in one `defineDatabaseSchema((schema) => ({ … }))`
 and its relations beside them; `schema/database.ts` only spreads them. A
 foreign key to another domain's table goes through the `tables` argument, so no
-domain's file imports another's. A one-file `database.schema.ts` with
+domain's file imports another's; the relation over it is the join a read uses
+(`REP-10`). A one-file `database.schema.ts` with
 `database.enums.ts` is still read by every gate.
 
 The order of the columns in a table is a decision, not an alphabet: the formatter
@@ -516,7 +517,7 @@ What follows is how the Turystack backend expresses them.
 | ID | Law | How this stack expresses it |
 |---|---|---|
 | `ARC-LAY-2` | The domain imports no infrastructure; adapters are quarantined behind its ports. | `domains/` imports no controller and no Nest transport; a use-case injects the port's `Symbol` from `ports/`; nothing in the domain but `{domain}.module.ts` and the adapter's own files imports from `adapters/` |
-| `ARC-LAY-4` | Cross-module access only through the public operation. | a flow of `domains/~orchestration` calls the public operations of A and B; neither domain runs the other's, and nobody reaches another's tables (`REP-10`) |
+| `ARC-LAY-4` | A cross-module action goes through each public operation; a read joins. | a flow of `domains/~orchestration` calls the public operations of A and B; neither domain runs the other's nor writes its tables, and a read reaches its rows by a relation (`REP-10`) |
 | `ARC-LAY-5` | The barrel exposes the public surface. | `domains/{domain}/index.ts`; no import reaching inside another domain |
 | `ARC-LAY-6` | Organization by domain/feature; no mandatory technical-layer folder. | `domains/{capability}/`, never `src/infrastructure/` |
 | `ARC-LAY-7` | A helper lives with its owner. | a rule is its entity's; `support/` only for the transversal, never a function over a `Repository` (`PRJ-11`) |
@@ -774,7 +775,8 @@ someone has to notice into something the toolchain refuses:
   `"@acme/billing": "workspace:*"` — so the dependency is declared where
   dependencies are read. A domain declares one only for a type or an entity
   schema it shows; an operation of another domain is a flow's to call
-  (`gate:domain-no-other-operation`).
+  (`gate:domain-no-other-operation`), and a join needs no dependency: the
+  relation is `packages/database`'s.
 - A cycle between two domains fails `tsc -b`. The build orders the packages by
   their references, and a reference cycle has no order.
 - Reaching past a barrel is a resolution error, not a convention: `@acme/order`
@@ -1149,11 +1151,11 @@ and `price_id` one of `gate:model-key-naming`.
 - Use-case → its context's repository (`@InjectRepository('t')` +
   `Repository<'t'>`, `UC-8`), lib services — `PublisherService`,
   `ConfigService` — and a port of its domain, by its `Symbol`. Never an adapter
-  class or anything under `adapters/`, never a use-case, never another context's table,
+  class or anything under `adapters/`, never a use-case, never another context's repository,
   never anything that delivers a notification itself — it sends its topic
   with `notificationService.send`, never awaited (`EVT-4`, `EVT-10`).
-- Orchestrator → use-cases (its own domain's and other domains' public ones).
-  A compensated flow creates `new Saga(name)` of `@turystack/saga` per
+- Orchestrator → use-cases of its own domain; a flow → any domain's operations
+  and steps (`ARC-LAY-9`). A compensated one creates `new Saga(name)` of `@turystack/saga` per
   execution — a class, not an injected provider. Never a repository or an
   adapter.
 

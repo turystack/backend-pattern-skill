@@ -35,7 +35,7 @@ one points at a rule that no longer exists; the number is never reused.
 | UC-6 | The return is an entity, a collection/page of entities or nothing — never a database row or a transport DTO | constitutional | `manual` | Example / ❌ |
 | UC-7 | One problem, one strategy: a computation two operations need is a use-case of its own, or a rule of the entity both load, composed by the orchestrators that need it; never a private method copied per operation | constitutional | `manual` | Why UC-7 / ❌ |
 | UC-8 | One context per use-case: it lives in `use-cases/{context}/` and injects only that context's tables — the table named as the context and its join tables (`role` owns `role_permission`; `user` and `user-social-identity` both own `user_social_identity`); a write that reaches another context is an orchestrator (a flow, when the context is another domain's), under `@Transactional()` when it is atomic | constitutional | `gate:use-case-own-context` | Contexts / ❌ |
-| UC-9 | A screen's read is one SQL statement, through the context's repository with `with` — each relation hydrated as its entity at any depth, or only the `columns` the screen shows as a typed plain object; never N+1, never several repositories, never a helper that reads related rows by id | constitutional | `manual` | Contexts / ❌ |
+| UC-9 | A read is one SQL statement that answers complete, through the context's repository with `with` — each relation, another domain's included (`REP-10`), hydrated as its entity at any depth, or only the `columns` the screen shows as a typed plain object. What a join cannot bring is a fixed number of statements, by the ids of the page, never one per row. No query runs in a loop to gather information, directly or through a helper, and nothing is filtered, sorted, counted or summed in memory over rows the database returned whole. A write may loop over the few rows one action fixes (a purchase's lines), in its transaction; a set that grows without limit is one batch statement or an event per item | constitutional | `gate:no-read-in-loop` · `manual` | Contexts / ❌ |
 | UC-10 | Variants of one operation are its parameters, never sibling use-cases: `list-organizations({ member_id?, kind? })`, `revoke-sessions({ user_id, session_id?, keep_session_id? })`, `create-otp({ purpose, target })`; a write across contexts is never a `create-x-with-y` use-case — it is the orchestrator over each context's create; the scope is never an optional parameter — on a table without readers, a read that serves two scopes types them as a union with one required (`{ organization_id } \| { user_id }`, `SCP-6`); on a table with readers the scope is the reader in `options` (`UC-14`) | constitutional | `manual` | Contexts / ❌ |
 | UC-11 | A use-case that changes state runs one order: prove existence, scope and the origin state through the entity's guard; call the external adapters, outside any transaction; write and publish its event in one transaction (`EVT-3`, `ARC-CON-5`) — its own, or the one every caller already opened; return the updated entity. An edit that changed nothing stops before the write and returns the entity as loaded (`EVT-13`). It holds that sequence and nothing else — the rule is the entity's (`UC-4`), a composition the orchestrator's | constitutional | `gate:publish-in-transaction` · `manual` | Validation ladder / ❌ |
 | UC-12 | An entity mirrored at a provider changes state only after the provider confirms. **Default — provider before the write**: validate → adapter → write and publish in one short transaction → return, so the response already carries the final state. **When the scenario asks for it** — a slow or unreliable provider, or one that only confirms by webhook — the use-case writes the pending state its model declares and publishes, and a consumer (or the confirming webhook) calls the provider and writes the final state. Never written first and undone on failure; a write that fails after the provider confirmed is completed, never undone — the call is repeatable (already done is a success) and the provider's webhook settles the row | constitutional | `manual` | Mirrored at a provider / ❌ |
@@ -88,7 +88,9 @@ that injected three repositories: fifty rows, a hundred and one queries. The
 library answers a relation with `with` in the same statement — the entity
 carries the relations at any depth, and `columns` on a relation returns a
 plain object typed by what it picked — so the screen's read is the context's
-repository and one call.
+repository and one call. A total made by adding up a `findMany` is the same
+mistake turned around: one query, and the whole business travels to answer one
+number.
 
 **Why UC-10 takes parameters instead of variants.** `list-own-organizations`
 and `list-platform-organizations` were one query with one `where` more;
@@ -155,7 +157,7 @@ What follows is how the Turystack backend expresses them.
 
 | ID | Law | How this stack expresses it |
 |---|---|---|
-| `ARC-LAY-4` | A module knows no other; what crosses them is a flow. | a domain imports no `*UseCase` nor `*Orchestrator` of another domain, types included, and nothing of `@acme/orchestration`; a flow of `domains/~orchestration` calls both. Inside the domain, another context's table is reached through its use-case, in an orchestrator (`UC-8`) |
+| `ARC-LAY-4` | An action that crosses modules is a flow; a read joins. | a domain imports no `*UseCase` nor `*Orchestrator` of another domain, types included, and nothing of `@acme/orchestration`; a flow of `domains/~orchestration` calls both. Another domain's rows enter a read by a relation (`REP-10`). Inside the domain, another context's table is written through its use-case, in an orchestrator (`UC-8`) |
 | `ARC-LAY-9` | An operation never calls another operation; composing is its own layer. | a use-case injects no operation; an orchestrator injects its domain's use-cases; a flow, use-cases and orchestrators of any domain and steps; a step, use-cases and orchestrators of any domain — a compensated one creates `new Saga('<Operation>')` inside `execute`, per execution, never as a provider |
 | `ARC-LAY-10` | A read, a write and a rule exist in one operation; reuse composes, never copies. | list the domain's `use-cases/` before writing one; an existing query is called through an orchestrator or a flow, never written again |
 | `ARC-CTR-8` | One list grammar at every edge; only param → column is translated. | the list use-case maps each param to its column and calls `findPage`; values pass as parsed |
@@ -252,12 +254,14 @@ Do not hold a database transaction open during external I/O (`ARC-CON-3`).
 - A publisher for events after success — every use-case that changes state
   has one (`EVT-3`).
 
-Do not inject the request, the response, a transport decorator, another
-context's table, another domain's table (`REP-10`) — or any use-case, of this
+Do not inject the request, the response, a transport decorator, the repository
+of another context or another domain (`REP-10`) — or any use-case, of this
 domain or another (`ARC-LAY-9`). Needing another context's write, or another
 use-case, is the signal that the operation is an orchestrator; needing another
-domain, that it is a flow. What another domain knows — the plan's limit, the
-product, the place — arrives in the `input`, and the rule over it stays here.
+domain's write or operation, that it is a flow. What a rule decides on and
+another domain knows — the plan's limit, the product, the place — arrives in
+the `input`, and the rule over it stays here. What a read only shows, filters or
+orders by comes in its own statement (`UC-9`).
 
 Compensation — inside one use-case, or across use-cases in an orchestrator or a
 flow — uses `@turystack/saga`, never a hand-rolled one (`ARC-LAY-8`). The saga is the
@@ -837,7 +841,47 @@ export class ListMembershipsUseCase {
 
 One call answers the page: each membership is a `Membership` entity, and
 `membership.user` is `{ user_id, name, email }` typed from the user's schema.
-No loop of `findById`, no second repository, no `related()` helper.
+No loop of `findById`, no second repository, no helper that reads by id.
+
+**Another domain's data comes the same way** (`REP-10`). Billing lists its
+invoices with the organization of each, and only those of an active one:
+
+```typescript
+return this.billingInvoiceRepository.findPage({
+  where: (_fields, { related }) =>
+    related.organization.some((organization, { eq }) => eq(organization.status, 'active')),
+  with: {
+    organization: { columns: { name: true, organization_id: true } },
+  },
+  filter: { status: input.query.status },
+  sort: input.query.sort,
+  pagination: input.query.pagination,
+  reader: options.reader,
+})
+```
+
+The other domain's record travels as its Identity (`ARC-CTR-3`), and its table's
+readers still apply to the `with` (`05-repositories.md` › *Readers*). Billing
+injects no repository of IAM and calls none of its operations; renaming the
+organization would be IAM's, through a flow.
+
+**When no relation brings it** — rows of another store, a set that would
+multiply the page — the number of statements is still written in the code: the
+page, then one `List<Entities>By<Field>` (`UC-13`) over the page's ids, composed
+by an orchestrator, or by a flow when the second is another domain's.
+
+**A write loops only over what the action fixes.** The lines of one purchase are
+a handful, and each may run its entity's guard inside the transaction:
+
+```typescript
+for (const line of order.lines) {
+  line.reserve()
+  await this.orderLineRepository.update(line)
+}
+```
+
+The products of an organization are not a handful: `updateMany`, `insertMany`,
+or an event per item whose consumer does one.
 
 Variants of one operation are its parameters (`UC-10`). The IAM catalogue
 shows the shape:
@@ -1221,6 +1265,8 @@ domains/~orchestration/src/
 - Neither decides. A flow reads a fact from one domain and passes it in the
   input of the next; the rule over that fact is the use-case's entity. An `if`
   over a business state there is a rule in the wrong place (`UC-4`).
+- A flow exists for an action, or for a verdict of another domain. A read that
+  only shows another domain's data is a use-case with a join (`UC-9`).
 - The package registers nothing of its own: an app imports each flow it
   delivers and the providers of the domains behind it (`ARC-TOP-3`).
 
@@ -1280,7 +1326,7 @@ small handler must not carry operations it never runs.
 - `[UC-2]` Validate email, enum or required again inside `execute`.
 - `[PRJ-6]` Give a use-case a `{operation}.schema.ts`: its input is an internal type.
 - `[UC-4]` Implement a guard with an `if` over state instead of calling the entity.
-- `[REP-10]` Inject another domain's table.
+- `[REP-10]` Inject another domain's repository, or write its table; its columns come in a read by `with`.
 - `[PRJ-11]` Move a read or a write into `support/` as a function that receives the repository — it is a use-case of its context.
 - `[ARC-CTR-8]` Reshape a filter value between the query and `findPage`, or put a scoped read's scope in `filter` (only the across-organizations operation filters by organization).
 - `[SCP-6]` Make the scope optional so one use-case serves the client and the internal surface — `organization_id === undefined ? undefined : eq(…)` reads every tenant the day the controller forgets it.
@@ -1301,6 +1347,9 @@ small handler must not carry operations it never runs.
 - `[UC-8]` Inject `Repository<'organization'>`, `Repository<'workspace'>` and `Repository<'membership'>` into `CreateOrganizationWithFounderUseCase` — each is its context's create, and founding the tenant is an orchestrator.
 - `[UC-8]` Keep a use-case in `use-cases/membership/` that injects `Repository<'user'>`.
 - `[UC-9]` Read a page of memberships, then each member's user and role by id — or through a `related()` helper that injects three repositories; one `findPage` with `with` answers it.
+- `[UC-9]` Query inside a loop to gather information — `for (const invoice of page.data) { await this.organizationRepository.findById(invoice.organization_id) }`, or the same in `Promise.all(page.data.map(…))`: 50 rows are 50 trips. The relation goes in the `with`.
+- `[UC-9, ARC-LAY-4]` Write a flow that lists the invoices and then asks IAM for each organization's name — the invoice's read joins it.
+- `[UC-9]` Update one by one, in a loop, a set that grows with the customer — `updateMany`, or an event per item.
 - `[UC-10]` Write `ListOwnOrganizationsUseCase` beside `ListPlatformOrganizationsUseCase`, or `EndSession`, `RevokeSession` and `RevokeOtherSessions` — one operation, its variants as parameters.
 - `[UC-10, SCP-6]` Type `list-memberships({ organization_id?: string; user_id?: string })` — both absent reads every row; the input is the union `{ organization_id } | { user_id }`.
 - `[SCH-1]` Type an input `{ key: string; name: string; kind: 'environment' | 'organization' | 'platform' }` when `Role['key']`, `Role['name']` and the contract's enum exist.

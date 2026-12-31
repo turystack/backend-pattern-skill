@@ -49,7 +49,7 @@ Strategies are a form of adapter and defer the resolution details here (see `07-
 
 **ADP-7 — a port stands for a provider outside the system.**
 
-Stripe, a map, a carrier, an app store: something this repository does not own and a test replaces. Another domain is not one. A port that asks another domain a question hides an ordinary call: the asking domain declares what the other must answer, a module binds one of its operations to the token, and nobody reading either side finds the order in which things happen. What needs two domains is a flow of `domains/~orchestration`, which calls both and hands the answer over as input (`ARC-LAY-4`, `04-use-cases.md` › *Flows and steps*). A file is not a provider either: it is the storage library's (`ARC-LAY-8`). So every port has an adapter in its own domain, and no `*_PORT` is ever answered by an operation. **[ADP-7]**
+Stripe, a map, a carrier, an app store: something this repository does not own and a test replaces. Another domain is not one. A port that asks another domain a question hides an ordinary call: the asking domain declares what the other must answer, a module binds one of its operations to the token, and nobody reading either side finds the order in which things happen. An action that needs two domains is a flow of `domains/~orchestration`, which calls both and hands the answer over as input (`ARC-LAY-4`, `04-use-cases.md` › *Flows and steps*). A file is not a provider either: it is the storage library's (`ARC-LAY-8`). So every port has an adapter in its own domain, and no `*_PORT` is ever answered by an operation. **[ADP-7]**
 
 **ADP-9 — a port is never optional.**
 

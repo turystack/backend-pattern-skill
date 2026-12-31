@@ -91,7 +91,7 @@ backend-specific, and keeping them in both places guaranteed divergence.
 | Was | Now | Law |
 |---|---|---|
 | BE-1 | `ARC-LAY-1` | A lower layer never imports an upper layer. |
-| BE-2 | `ARC-LAY-4` | Cross-domain through a flow calling each domain's public operation, never through the other's tables nor from inside a domain. |
+| BE-2 | `ARC-LAY-4` | An action across domains is a flow calling each one's public operation; a read joins the other domain's rows and never writes them. |
 | BE-3 | `ARC-DEL-1` | The delivery boundary is thin: it translates, validates shape, delegates. |
 | BE-4 | `ARC-LAY-8` | Infra covered by a lib is used directly; it never gets a local wrapper. |
 | BE-5 | `ARC-LAY-8` | A provider outside the system without a lib sits behind a port of the domain that needs it, its adapter in that domain. |
