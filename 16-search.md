@@ -112,7 +112,7 @@ What follows is how the Turystack backend expresses them.
 |---|---|
 | The index (`defineIndex`) | `domains/<name>/src/search/<index>.index.ts` — the domain that owns the data, like a `defineEvent` |
 | The query | a use-case of that domain, injecting `SearchService` |
-| The write (OpenSearch, Elasticsearch) | a use-case only a handler calls: `@Handler('eventbridge-sqs', { event })` on the domain event for a Postgres table, `@Handler('dynamodb-stream', { table })` for a DynamoDB one (`DST-1`) |
+| The write (OpenSearch, Elasticsearch) | a use-case only a handler calls: `@Handler('eventbridge', { event })` on the domain event for a Postgres table, `@Handler('dynamodb-stream', { table })` for a DynamoDB one (`DST-1`) |
 | The write (PostgreSQL) | none — `searchIndexSql(index)` in a custom migration adds the generated columns |
 | The registration | `SearchModule.register` once, at the app root, with every index the app queries |
 | The entity page's declaration | `turystack-modeling-pattern` › *Search index*; the docs page per index, `turystack-blueprint` › Data Modelling |
@@ -174,7 +174,7 @@ export class SearchProductsUseCase {
 
 ```typescript
 // apps/workers/src/domains/catalog/consumers/index-product.handler.ts
-@Handler('eventbridge-sqs', {
+@Handler('eventbridge', {
   events: [ProductCreated, ProductRenamed, ProductPriceChanged, ProductArchived],
 })
 export class IndexProductHandler {

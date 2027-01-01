@@ -235,7 +235,7 @@ instead of reaching the bus.
 - **EVT-7** — the parts sit in the event's `identifier` option, or in `eventIdentifier(...parts)` (`@turystack/nestjs-events`) at the call when they are not in the payload, by the action kind's recipe: `eventIdentifier(roleCreated.role_id)`, `eventIdentifier(roleUpdated.role_id, roleUpdated.updated_at)`, `eventIdentifier(workspaceDeleted.workspace_id, workspaceDeleted.updated_at)`, `eventIdentifier(invoice.invoice_id, 'paid')`, `eventIdentifier(webhook.id)`. The helper joins the parts with `#` (a `%` or `#` inside a part is percent-escaped, so the join is injective), renders a `Date` as its full ISO instant, and throws on an empty, `null`, `undefined`, `NaN` or invalid part — a missing part would collapse two facts into one key. The contract declares it `identifier: eventIdentifierSchema`. A repeatable fact (`role_updated`) never deduplicates against the previous one because its version part moved; a redelivery and a retry of the same fact carry the same key because nothing in it was generated.
 - **EVT-9, step of a fact** — the provider's id kept beside an invoice that the same orchestrator then marks paid is one change and one event, `invoice_paid`. `gate:use-case-publishes` accepts the silent write only when every class injecting it is a composition that also runs a publishing operation of the same aggregate (`use-cases/<aggregate>/`); reached by a controller, a handler or a composition that announces another aggregate, it owes its own event — or, when what it writes is bookkeeping (a number sequence, a lock, a provider's id), an entry `{ path, reason }` in `turystack.exceptions` of the root `package.json`, which the gate reports once it keeps nothing.
 - **EVT-9, cascade** — `gate:use-case-publishes` skips a writer that publishes nothing only when every repository write in it is `updateMany`/`softDeleteMany`/`deleteMany` and every `@Inject(ItsClass)` outside tests sits in the body of a handler class whose `@Handler` options name only `…Deleted` events (`event: OrganizationDeleted`, `events: [OrganizationDeleted, WorkspaceDeleted]`), or in an orchestrator whose own injectors all do. The gate does not check the transaction nor the filter: the consumer's orchestrator carries `@Transactional()` and each use-case filters by the parent's key and the live state (so a redelivery is a no-op) — a review item.
-- **EVT-15** — `@Handler('eventbridge-sqs', { event: InvoicePaid, where: { intent: ['shipping_label'] } })` (`@turystack/nestjs-events/workers`). `where` is typed against the event's payload (`z.input` of its schema): keys are its scalar fields, values of the field's type, so a value the enum lacks does not compile. Operators are the subset EventBridge supports on a rule: a list of values (any of them), `{ 'anything-but': [...] }` (present and none of them; strings only or numbers only), `{ exists: true | false }`; several fields are ANDed. With `{ events: [A, B] }` one `where` applies to all, and only a field every one of them has compiles. The lib writes it into the rule under the envelope's path (`detail.json.data.<field>`) in every stack — `generate`/`deploy`/`dev` (SST `pattern.detail`) and `local` (Floci) — and the architecture document carries it on the trigger (`trigger.where`). A record that reaches the function without matching (a DLQ redrive, a direct invocation) is skipped with a `warn` log carrying `metric: "nestjs_events.where_skipped"`, never handled and never failed — a count above zero is a disagreement between the rule and the runtime, worth an alarm. The rule sees the payload as published and the handler as parsed, so the filter is refused wherever the two can disagree: a field with `.default()`, `.prefault()` or `.catch()`, `{ exists }` or a `null` in the list on an optional field — one more reason the filtered field is required in the event's schema. Also refused at declaration: a `where` on `{ allEvents }` or a source that is no bus, an empty list, a mixed `anything-but`, an unknown operator, a field that is no scalar or that the event's `z.object` does not declare. The patterns were proved on Floci; before a filter carries production traffic, each generated pattern goes through AWS's `TestEventPattern` once, with a matching and a non-matching payload (`@turystack/nestjs-events` › *Filtering on content*). The field it reads is declared in the event's schema as the fact guarantees it — `intent: invoiceIntentSchema`, never `.nullable()` when every publish sets it.
+- **EVT-15** — `@Handler('eventbridge', { event: InvoicePaid, where: { intent: ['shipping_label'] } })` (`@turystack/nestjs-events/workers`). `where` is typed against the event's payload (`z.input` of its schema): keys are its scalar fields, values of the field's type, so a value the enum lacks does not compile. Operators are the subset EventBridge supports on a rule: a list of values (any of them), `{ 'anything-but': [...] }` (present and none of them; strings only or numbers only), `{ exists: true | false }`; several fields are ANDed. With `{ events: [A, B] }` one `where` applies to all, and only a field every one of them has compiles. The lib writes it into the rule under the envelope's path (`detail.json.data.<field>`) in every stack — `generate`/`deploy`/`dev` (SST `pattern.detail`) and `local` (Floci) — and the architecture document carries it on the trigger (`trigger.where`). A record that reaches the function without matching (a DLQ redrive, a direct invocation) is skipped with a `warn` log carrying `metric: "nestjs_events.where_skipped"`, never handled and never failed — a count above zero is a disagreement between the rule and the runtime, worth an alarm. The rule sees the payload as published and the handler as parsed, so the filter is refused wherever the two can disagree: a field with `.default()`, `.prefault()` or `.catch()`, `{ exists }` or a `null` in the list on an optional field — one more reason the filtered field is required in the event's schema. Also refused at declaration: a `where` on `{ allEvents }` or a source that is no bus, an empty list, a mixed `anything-but`, an unknown operator, a field that is no scalar or that the event's `z.object` does not declare. The patterns were proved on Floci; before a filter carries production traffic, each generated pattern goes through AWS's `TestEventPattern` once, with a matching and a non-matching payload (`@turystack/nestjs-events` › *Filtering on content*). The field it reads is declared in the event's schema as the fact guarantees it — `intent: invoiceIntentSchema`, never `.nullable()` when every publish sets it.
 - **EVT-3** — `PublisherService` injected only into use-cases; never into controllers, repositories or entities (see `04-use-cases`).
 - **EVT-4** — a side-effect service (notification, audit) never appears in a use-case's `@Inject(...)`.
 - **EVT-5** — the reactor's name expresses the action (`releaseStock`, `notifyCarrierAssigned`), not the event.
@@ -278,7 +278,7 @@ this.publisherService.publish(ShipmentTracked, {
 
 **Scenario 3 — reactor in ANOTHER app, named after the intent:** `[EVT-4, EVT-5, EVT-8]`
 ```typescript
-@Handler('eventbridge-sqs', { event: OrderCancelled }, { queue: { /* … */ } })
+@Handler('eventbridge', { event: OrderCancelled })
 export class ReleaseStockHandler {
   constructor(private readonly releaseStockUseCase: ReleaseStockUseCase) {}
 
@@ -339,7 +339,7 @@ export const InvoicePaid = defineEvent(
 )
 
 // apps/workers/src/domains/shipping/consumers/settle-shipping-label.handler.ts
-@Handler('eventbridge-sqs', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
+@Handler('eventbridge', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
 class SettleShippingLabelHandler {
   constructor(
     private readonly settleShippingLabelUseCase: SettleShippingLabelUseCase,
@@ -483,7 +483,7 @@ export const PreferenceUpdated = defineEvent('notification.preference_updated', 
 //    'notification.notification_preference_updated' (NotificationPreferenceUpdated)
 
 // ❌ [EVT-4] a topic answering a domain event, or a consumer that notifies for the use-case — the use-case that holds the fact sends its topic
-@Handler('eventbridge-sqs', { event: InvitationCreated }) class SendInvitationEmailHandler { /* notificationService.send(…) */ }
+@Handler('eventbridge', { event: InvitationCreated }) class SendInvitationEmailHandler { /* notificationService.send(…) */ }
 
 // ❌ [EVT-6] in the simple case, sending a thin payload and making the reactor fetch it again
 this.publisherService.publish(OrderCancelled, { order_id: order.order_id })
@@ -543,25 +543,25 @@ await this.organizationRepository.updateMany({ data: { updated_at: now }, where 
 this.publisherService.publish(OrganizationLocked, payload) // read the rows with lock: 'update'; publish nothing
 
 // ❌ [EVT-15] a consumer that skips in code what the rule could have dropped — every invoice wakes the function
-@Handler('eventbridge-sqs', { event: InvoicePaid })
+@Handler('eventbridge', { event: InvoicePaid })
 class SettleShippingLabelHandler {
   async execute(invoice: EventPayload<typeof InvoicePaid>) {
     if (invoice.intent !== 'shipping_label') return
   }
 }
-// ✅ @Handler('eventbridge-sqs', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
+// ✅ @Handler('eventbridge', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
 
 // ❌ [EVT-15] a nullable field the fact always carries — every consumer guards a null that never comes
 export const StoreMemberLinked = defineEvent('store.store_member_linked', storeMemberEventSchema.extend({ user_id: userSchema.shape.user_id.nullable() }))
 if (event.user_id === null) return                                  // ✅ user_id required in the schema; no guard
 
 // ❌ [EVT-15] a filter on a field that may be null
-@Handler('eventbridge-sqs', { event: InvoicePaid, where: { shipping_label_id: { exists: true } } }) // null counts as present: every invoice passes — ✅ where: { intent: ['shipping_label'] }
+@Handler('eventbridge', { event: InvoicePaid, where: { shipping_label_id: { exists: true } } }) // null counts as present: every invoice passes — ✅ where: { intent: ['shipping_label'] }
 
 // ❌ [ARC-CON-13] a step of the same domain, or a record the answer needs, moved to a consumer
-@Handler('eventbridge-sqs', { event: OrganizationCreated })
+@Handler('eventbridge', { event: OrganizationCreated })
 class CreateDefaultWorkspaceHandler {}                             // ✅ a step of the create-organization orchestrator
-@Handler('eventbridge-sqs', { event: BuyerCreated })
+@Handler('eventbridge', { event: BuyerCreated })
 class CreateStripeCustomerHandler {}                               // ✅ created on first need, synchronously and idempotently, in the use-case that needs it
 
 // ❌ [EVT-5] named after the event, not after the intent

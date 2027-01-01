@@ -15,7 +15,7 @@ retry and dead-letter.
 
 ---
 
-**Rules defined here:** `BGH-2` · `BGH-6` · `BGH-7` · `DST-1` · `DST-2` · `DST-3` ·
+**Rules defined here:** `BGH-2` · `BGH-6` · `BGH-7` · `BGH-8` · `DST-1` · `DST-2` · `DST-3` ·
 `DST-L1` · `DST-L2` — the law is the *Invariants* table below; every ❌ item
 cites the id it violates.
 
@@ -32,6 +32,7 @@ exists; the number is never reused.
 | BGH-2 | The schema validates the payload at the boundary, before any effect — declared on the `@Handler`, parsed by the lib, never again by the handler | constitutional | `gate:handler-schema` · `manual` | the gate asks the parse only of a handler that declares no schema; a reparse inside a declaring handler is review / ❌ |
 | BGH-6 | A handler owns no cadence: the schedule is the infrastructure rule that invokes it, never a cron, a timer or a loop in the code | constitutional | `grit:no-background-loop` | Background work is its own app / ❌ |
 | BGH-7 | Every handler of the workers app imports the app's one module, `AppWorkersModule` (`workers.module.ts`) — config, logger, context, publisher, database — and registers only its own operations; it registers no library a second time | constitutional | `gate:workers-one-module` | Shape example / ❌ |
+| BGH-8 | An event goes from the bus straight to its function; a queue stands between them only when the work needs what a queue gives — strong guarantee of processing, fine control of retry, isolation, or high and steady throughput | constitutional | `manual` · `gate:webhook-queue` | the gate holds a provider's webhook to its queue; the other reasons are review / Bus or queue / ❌ |
 | DST-1 | A table's change stream is read only by its own domain; another domain reacts to a domain event, and work on a clock is a schedule | constitutional | `manual` | DynamoDB Streams / ❌ |
 | DST-2 | A stream handler is idempotent: a state write is keyed by the item, an external effect goes through the idempotency lib keyed by the change's `sequence` | constitutional | `gate:stream-handler-idempotent` · `manual` | the gate reads the handler class; a use-case it calls is reviewed by hand / ❌ |
 | DST-3 | A stream handler reads the normalized change, never the database's record format | constitutional | `manual` | DynamoDB Streams / ❌ |
@@ -53,6 +54,21 @@ runs — a record that fails it never reaches the handler and is retried, then
 dead-lettered. The handler receives the parsed value and never parses it again:
 a second parse runs every default and transform twice. Only a handler that
 declares no schema parses in its own code.
+
+**Bus or queue (BGH-8).** The bus is the default, for most events of the system:
+what is not critical. A queue is chosen for a reason, one of these four:
+
+| The work needs | Example |
+|---|---|
+| A strong guarantee of processing: money, or an effect nobody would notice missing | charge an invoice, refund a payment, cancel a mandate |
+| Fine control of retry and dead letter: more attempts, or spread over a longer time, than the bus gives | a provider's webhook (`ARC-DEL-10`), which must outlast the provider's outage |
+| Isolation: its backlog must not slow the others, nor theirs slow it | one queue for the notifications; a cap on concurrent calls to a provider |
+| High and steady throughput: a burst absorbed, records worked in batches | the audit trail, which receives every event |
+
+"It may fail" is not a reason: a function the bus invokes is retried too, and
+what still fails waits in its own dead-letter queue, with the same alarm. The
+queue has a price the bus has not — it is polled all day, empty or not, and the
+account pays for each poll.
 
 **Stream, event or schedule (DST-1).** Three triggers, three questions:
 
@@ -157,6 +173,34 @@ responding, so a loop started in one dies mid-batch.
 
 The decorators, supported adapters, envelopes and retry options belong to the
 `@turystack/nestjs-events` documentation.
+
+### Bus or queue (`BGH-8`)
+
+| | `@Handler('eventbridge')` — the default | `@Handler('eventbridge-sqs')` — with a reason |
+|---|---|---|
+| Path | bus rule → function | bus rule → queue → function |
+| A failure | 3 attempts in a few minutes, then the DLQ; not configurable | `queue.maxReceive` attempts, one per `queue.visibilityTimeout`, then the DLQ |
+| Batch | one event per invocation | up to `queue.batchSize`; only the failed records come back |
+| Concurrency | the account's | `queue.maxConcurrency` caps it |
+| With nothing to do | costs nothing | about 20 thousand polls a day for each queue |
+
+Both deduplicate, filter with `where` and accept `{ event }` and `{ events }`.
+The class name and the file stay the same when a handler changes from one to the
+other: only the source does.
+
+```typescript
+// ✅ nobody is harmed if it runs a minute later: the bus
+@Handler('eventbridge', { event: EventCanceled })
+
+// ✅ money: the queue
+@Handler('eventbridge-sqs', { event: PaymentRefundRequested })
+
+// ✅ a provider with a limit of simultaneous calls: the queue, capped
+@Handler('eventbridge-sqs', { event: TranslationRequested }, { queue: { maxConcurrency: 5 } })
+
+// ❌ [BGH-8] a queue for an ordinary reaction
+@Handler('eventbridge-sqs', { event: EventCanceled })
+```
 
 ### Every delivery runs once — the library's, not the handler's
 
@@ -340,6 +384,7 @@ export class IndexOrderHandler {
 - `[BGH-2]` Trusting the payload because it came from inside the system — a `@Handler` with no `schema`, `event` or `events` that never parses.
 - `[BGH-2]` Parsing again in `execute` what the `@Handler` declared (`Event.schema.parse(event)`, a `received.data` parsed by name), or typing `execute` as `unknown` / `{ data: unknown }` — the lib already parsed it, and a transform would run twice.
 - `[BGH-7]` Registering the publisher, the database or the logger in a handler's own module — `AppWorkersModule` did it.
+- `[BGH-8]` A queue by habit — `eventbridge-sqs` on an event that is not money, not a provider's webhook, and needs no batch, no cap and no longer retry.
 - `[BGH-6]` Giving a handler its own cadence — a cron string, a `setInterval`, a loop that waits for the next tick. The schedule belongs to the rule that invokes the function, where the deployment can see it.
 - `[ARC-IDM-1]` Assuming the message arrives exactly once.
 - `[IDP-6]` A `fact_reference` or a `provider_event_id` under a unique constraint so a redelivery fails the insert — the library already stopped it.

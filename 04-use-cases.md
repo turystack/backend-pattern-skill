@@ -689,7 +689,7 @@ system, and the table declares what the system sees:
 
 ```typescript
 // apps/workers/src/domains/shipping/consumers/settle-shipping-label.handler.ts
-@Handler('eventbridge-sqs', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
+@Handler('eventbridge', { event: InvoicePaid, where: { intent: ['shipping_label'] } })
 class SettleShippingLabelHandler {
   constructor(
     private readonly settleShippingLabelUseCase: SettleShippingLabelUseCase,
